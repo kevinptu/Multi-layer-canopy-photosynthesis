@@ -1,0 +1,1725 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>De Pury &amp; Farquhar Multi-layer Canopy Model — Variable Leaf Angle Distribution</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #f0f4f0; color: #222; font-size: 14px; }
+
+header {
+  background: linear-gradient(135deg, #2c5f2e, #4a8a4d);
+  color: white; padding: 10px 20px;
+  display: flex; align-items: baseline; gap: 16px;
+}
+header h1 { font-size: 1.1em; font-weight: 700; }
+header p  { font-size: 0.75em; opacity: 0.85; }
+
+.layout { display: flex; height: calc(100vh - 44px); }
+
+/* ── Sidebar ── */
+.sidebar {
+  width: 278px; min-width: 278px;
+  background: white; border-right: 1px solid #d5e3d5;
+  overflow-y: auto; padding: 12px 14px;
+}
+.section-label {
+  font-size: 0.65em; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.08em; color: #6a9c6e;
+  margin: 14px 0 5px; border-bottom: 1px solid #e8f0e8; padding-bottom: 3px;
+}
+.ctrl { margin-bottom: 9px; }
+.ctrl .row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 2px; }
+.ctrl label { font-size: 0.75em; color: #444; }
+.ctrl .val  { font-size: 0.75em; font-weight: 700; color: #2c5f2e; min-width: 66px; text-align: right; }
+.hint { font-size: 0.65em; color: #999; margin-top: 2px; line-height: 1.3; }
+.hint.computed { color: #5a9c5e; font-style: italic; }
+
+/* ── Generic slider row with arrow buttons ── */
+.srow {
+  display: flex; align-items: center; gap: 4px; margin-bottom: 1px;
+}
+.srow input[type=range] {
+  flex: 1; width: auto; height: 4px; accent-color: #2c5f2e; cursor: pointer;
+}
+.sbtn {
+  background: #edf5ed; border: 1px solid #b8d9b9; border-radius: 4px;
+  width: 20px; height: 18px; font-size: 0.72em; line-height: 1;
+  cursor: pointer; flex-shrink: 0; padding: 0;
+  display: flex; align-items: center; justify-content: center;
+  color: #2c5f2e; font-weight: 700; user-select: none;
+}
+.sbtn:hover  { background: #c8e6c9; }
+.sbtn:active { background: #a5d6a7; }
+
+/* ── Main area ── */
+.main { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+
+/* Info bar */
+.infobar {
+  background: #eaf4ea; border: 1px solid #c3ddc4; border-radius: 6px;
+  padding: 7px 12px; font-size: 0.72em; color: #333;
+  display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+}
+.infobar .kv { white-space: nowrap; }
+.infobar .kv strong { color: #2c5f2e; }
+.infobar .sep { color: #b0c8b0; }
+.warn { color: #c0392b !important; font-weight: 700; }
+
+/* Two-row metrics */
+.metrics-block { display: flex; flex-direction: column; gap: 6px; }
+.metrics-row   { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.metric {
+  background: white; border-radius: 8px; padding: 9px 8px; text-align: center;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+}
+.metric.row2   { background: #f7fbf7; border: 1px solid #d4ebd4; }
+.metric.pmax-c { background: #eef7ee; border: 1px solid #b0d9b0; }
+.metric .big  { font-size: 1.2em; font-weight: 700; color: #2c5f2e; line-height: 1.1; }
+.metric .unit { font-size: 0.58em; font-weight: 400; color: #5a9c5e; }
+.metric .sub  { font-size: 0.61em; color: #666; margin-top: 3px; line-height: 1.3; }
+.metric .sub2 { font-size: 0.59em; color: #999; margin-top: 1px; }
+
+/* Charts */
+.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1; }
+.card {
+  background: white; border-radius: 8px; padding: 12px 14px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08); display: flex; flex-direction: column;
+}
+.card h3 { font-size: 0.8em; font-weight: 600; color: #333; }
+.card p  { font-size: 0.67em; color: #888; margin: 2px 0 8px; line-height: 1.3; }
+.chart-wrap { position: relative; flex: 1; min-height: 0; }
+canvas { display: block; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>De Pury &amp; Farquhar Multi-layer Canopy Model — Variable Leaf Angle Distribution</h1>
+  <p>Depth-varying LAD · x(z) = x<sub>bot</sub> + (x<sub>top</sub> − x<sub>bot</sub>)·e<sup>−k<sub>z</sub>·z</sup> · canopy radiation penetration · photoacclimation · diurnal cycle </p>
+</header>
+
+<div class="layout">
+
+<!-- ══════════════ SIDEBAR ══════════════ -->
+<div class="sidebar">
+
+  <div class="section-label">Solar Geometry</div>
+
+  <div class="ctrl">
+    <div class="row"><label>Latitude (°)</label><span class="val" id="v_lat">30°</span></div>
+    <div class="srow">
+      <button class="sbtn" data-for="s_lat" data-sign="-1">◀</button>
+      <input type="range" id="s_lat" min="-60" max="60" step="1" value="30">
+      <button class="sbtn" data-for="s_lat" data-sign="1">▶</button>
+    </div>
+  </div>
+
+  <div class="ctrl">
+    <div class="row"><label>Day of Year</label><span class="val" id="v_doy">180</span></div>
+    <div class="srow">
+      <button class="sbtn" data-for="s_doy" data-sign="-1">◀</button>
+      <input type="range" id="s_doy" min="1" max="365" step="1" value="180">
+      <button class="sbtn" data-for="s_doy" data-sign="1">▶</button>
+    </div>
+  </div>
+
+  <div class="ctrl">
+    <div class="row"><label>Air Pressure (mbar)</label><span class="val" id="v_pres">1013</span></div>
+    <div class="srow">
+      <button class="sbtn" data-for="s_pres" data-sign="-1">◀</button>
+      <input type="range" id="s_pres" min="100" max="2000" step="10" value="1013">
+      <button class="sbtn" data-for="s_pres" data-sign="1">▶</button>
+    </div>
+    <div class="hint">Affects m = P/(P₀·sinβ)</div>
+  </div>
+
+  <div class="section-label">Leaf Angle Distribution</div>
+
+  <div class="ctrl">
+    <div class="row"><label>x (top of canopy)</label><span class="val" id="v_xtop">0.30</span></div>
+    <div class="srow">
+      <button class="sbtn" data-for="s_xtop" data-sign="-1">◀</button>
+      <input type="range" id="s_xtop" min="-1.5" max="1" step="0.01" value="-0.52">
+      <button class="sbtn" data-for="s_xtop" data-sign="1">▶</button>
+    </div>
+    <div class="hint">Ellipsoidal parameter at canopy top (log₁₀ scale). MLA: <strong id="v_mla_top">—</strong></div>
+  </div>
+
+  <div class="ctrl">
+    <div class="row"><label>x (bottom of canopy)</label><span class="val" id="v_xbot">7.00</span></div>
+    <div class="srow">
+      <button class="sbtn" data-for="s_xbot" data-sign="-1">◀</button>
+      <input type="range" id="s_xbot" min="-1.5" max="1.5" step="0.01" value="0.845">
+      <button class="sbtn" data-for="s_xbot" data-sign="1">▶</button>
+    </div>
+    <div class="hint">Ellipsoidal parameter at canopy bottom (log₁₀ scale). MLA: <strong id="v_mla_bot">—</strong></div>
+  </div>
+
+  <div class="ctrl">
+    <div class="row"><label>k<sub>z</sub> (depth decay rate)</label><span class="val" id="v_kz">1.50</span></div>
+    <div class="srow">
+      <button class="sbtn" data-for="s_kz" data-sign="-1">◀</button>
+      <input type="range" id="s_kz" min="0.10" max="5.00" step="0.05" value="1.50">
+      <button class="sbtn" data-for="s_kz" data-sign="1">▶</button>
+    </div>
+    <div class="hint">Rate of x transition with cumulative LAI: x(z)=x<sub>bot</sub>+(x<sub>top</sub>−x<sub>bot</sub>)·e<sup>−k<sub>z</sub>·z</sup></div>
+  </div>
+
+  <div class="section-label">Canopy Optical Properties</div>
+
+  <div class="ctrl">
+    <div class="row"><label>Leaf absorptance (α)</label><span class="val" id="v_alpha">0.85</span></div>
+    <div class="srow">
+      <button class="sbtn" data-for="s_alpha" data-sign="-1">◀</button>
+      <input type="range" id="s_alpha" min="0.01" max="1.00" step="0.01" value="0.85">
+      <button class="sbtn" data-for="s_alpha" data-sign="1">▶</button>
+    </div>
+  </div>
+
+  <div class="ctrl">
+    <div class="row"><label>k<sub>d</sub>′ (diffuse, black leaf)</label><span class="val" id="v_kdp">0.719</span></div>
+    <div class="srow">
+      <button class="sbtn" data-for="s_kdp" data-sign="-1">◀</button>
+      <input type="range" id="s_kdp" min="0.010" max="3.000" step="0.001" value="0.719">
+      <button class="sbtn" data-for="s_kdp" data-sign="1">▶</button>
+    </div>
+    <div class="hint">Diffuse extinction for non-scattering leaves</div>
+  </div>
+
+  <div class="ctrl">
+    <div class="row"><label>ρ<sub>cd</sub> (diffuse reflectance)</label><span class="val" id="v_pcd">0.036</span></div>
+    <div class="srow">
+      <button class="sbtn" data-for="s_pcd" data-sign="-1">◀</button>
+      <input type="range" id="s_pcd" min="0.000" max="0.200" step="0.001" value="0.036">
+      <button class="sbtn" data-for="s_pcd" data-sign="1">▶</button>
+    </div>
+    <div class="hint">Canopy reflectance for diffuse PAR</div>
+  </div>
+
+  <div class="section-label">Canopy Structure &amp; Incident Radiation</div>
+
+  <div class="ctrl">
+    <div class="row"><label>Incident PAR, I₀ (μmol m⁻² s⁻¹)</label><span class="val" id="v_I0">—</span></div>
+    <div class="srow">
+      <button class="sbtn" data-for="s_I0" data-sign="-1">◀</button>
+      <input type="range" id="s_I0" min="50" max="2500" step="10" value="900">
+      <button class="sbtn" data-for="s_I0" data-sign="1">▶</button>
+    </div>
+    <div class="hint computed" id="hint_I0">Default = clear-sky at solar noon</div>
+  </div>
+
+  <div class="ctrl">
+    <div class="row"><label>fAPAR</label><span class="val" id="v_fapar">0.777</span></div>
+    <div class="srow">
+      <button class="sbtn" data-for="s_fapar" data-sign="-1">◀</button>
+      <input type="range" id="s_fapar" min="0.010" max="0.999" step="0.001" value="0.777">
+      <button class="sbtn" data-for="s_fapar" data-sign="1">▶</button>
+    </div>
+    <div class="hint">Fraction of PAR intercepted at nadir.<br>
+      LAI = −ln(1−fAPAR)/k<sub>b,nadir</sub>(x<sub>top</sub>) · Derived: <strong id="v_lai_derived">—</strong></div>
+  </div>
+
+  <div class="ctrl">
+    <div class="row"><label>Diffuse fraction f<sub>d</sub></label><span class="val" id="v_fd">0.20</span></div>
+    <div class="srow">
+      <button class="sbtn" data-for="s_fd" data-sign="-1">◀</button>
+      <input type="range" id="s_fd" min="0.00" max="1.00" step="0.01" value="0.20">
+      <button class="sbtn" data-for="s_fd" data-sign="1">▶</button>
+    </div>
+    <div class="hint computed" id="hint_fd">Default = (1−a<sup>m</sup>)/(1+(1/f<sub>a</sub>−1)·a<sup>m</sup>), a=0.7, f<sub>a</sub>=0.426</div>
+  </div>
+
+  <div class="section-label">Photosynthesis (Light-limited)</div>
+
+  <div class="ctrl">
+    <div class="row"><label>Quantum yield φ (mol mol⁻¹)</label><span class="val" id="v_phi">0.060</span></div>
+    <div class="srow">
+      <button class="sbtn" data-for="s_phi" data-sign="-1">◀</button>
+      <input type="range" id="s_phi" min="0.000" max="0.100" step="0.001" value="0.060">
+      <button class="sbtn" data-for="s_phi" data-sign="1">▶</button>
+    </div>
+    <div class="hint">P<sub>max</sub> = φ·Q̄<sub>mean</sub> · mean daytime absorbed Q computed via diurnal ω-sweep (replaces ÷1.57 approximation)</div>
+  </div>
+
+  <div class="ctrl">
+    <div class="row"><label>Leaf curvature θ</label><span class="val" id="v_theta">0.70</span></div>
+    <div class="srow">
+      <button class="sbtn" data-for="s_theta" data-sign="-1">◀</button>
+      <input type="range" id="s_theta" min="0.00" max="0.99" step="0.01" value="0.70">
+      <button class="sbtn" data-for="s_theta" data-sign="1">▶</button>
+    </div>
+    <div class="hint">NRH curvature for individual leaves.<br>
+      θ→0: smooth (rectangular hyperbola) · θ→1: sharp knee (Blackman)<br>
+      Typical leaves: 0.7–0.9</div>
+  </div>
+
+</div><!-- sidebar -->
+
+<!-- ══════════════ MAIN ══════════════ -->
+<div class="main">
+
+  <div class="infobar" id="infobar">Loading…</div>
+
+  <div class="metrics-block">
+    <div class="metrics-row" id="metrics-row1"></div>
+    <div class="metrics-row" id="metrics-row2"></div>
+    <div class="metrics-row" id="metrics-row3"></div>
+    <div class="metrics-row" id="metrics-row4"></div>
+  </div>
+
+  <div class="charts">
+    <div class="card">
+      <h3>Absorption Profile Through Canopy</h3>
+      <p>Absorbed PAR (μmol m⁻² s⁻¹ per unit LAI) vs cumulative LAI from top — sunlit, shaded, and total at each layer</p>
+      <div class="chart-wrap"><canvas id="c_profile"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Sunlit / Shaded Leaf Fractions</h3>
+      <p>Fraction of leaf area that is sunlit or shaded at each depth; sunlit fraction = exp(−k<sub>b</sub>·L)</p>
+      <div class="chart-wrap"><canvas id="c_fracs"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Leaf Angle Profile</h3>
+      <p>Ellipsoidal parameter x(z) and mean leaf angle (MLA) as a function of cumulative LAI depth z from the canopy top. Steep (erectophile) leaves at top, horizontal (planophile) at bottom.</p>
+      <div class="chart-wrap"><canvas id="c_lad_profile"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Sunlit &amp; Shaded Absorbed PAR at Noon</h3>
+      <p>Absolute absorbed PAR (μmol m⁻² s⁻¹) for sunlit and shaded fractions at solar noon with current depth-varying LAD</p>
+      <div class="chart-wrap"><canvas id="c_sweep_parts"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Canopy LRC with Fitted NRH</h3>
+      <p>Diurnal canopy A (solid green) with best-fit single NRH (dashed orange) using fitted φ<sub>c</sub>, P<sub>max,c</sub>, and θ<sub>c</sub>. Residuals between the two reveal how much the diurnal geometry departs from NRH shape. θ<sub>c</sub> &lt; θ<sub>leaf</sub> confirms that canopy integration linearises the response.</p>
+      <div class="chart-wrap"><canvas id="c_lrc_layers"></canvas></div>
+    </div>
+    <div class="card">
+      <h3>Per-Layer Apparent Light Response Curves</h3>
+      <p>Full diurnal sweep (β from 2° → β_noon) with <strong>fixed midday beam transmittance</strong> — T<sub>b</sub> and k<sub>b</sub> precomputed at solar noon and held constant throughout the sweep. x-axis is mean <em>absorbed</em> PAR per leaf area (dQ<sub>sl</sub>·f<sub>sl</sub> + dQ<sub>sh</sub>·(1−f<sub>sl</sub>)), removing the k<sub>b</sub> singularity at low solar angles. Fitted dashed curves are best-fit single NRH approximations.</p>
+      <div class="chart-wrap" style="min-height:340px"><canvas id="c_lrc"></canvas></div>
+    </div>
+  </div>
+
+</div>
+</div><!-- layout -->
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// CORE MODEL — De Pury & Farquhar (1997) radiation module
+// ═══════════════════════════════════════════════════════════
+
+function G_ellips(x, beta) {
+  const denom = x + 1.774 * Math.pow(x + 1.182, -0.733);
+  if (beta < 1e-4) return x / denom;
+  const cotB = Math.cos(beta) / Math.sin(beta);
+  return Math.sqrt(x * x + cotB * cotB) / denom;
+}
+
+function kb_nadir(x) {
+  return x / (x + 1.774 * Math.pow(x + 1.182, -0.733));
+}
+
+function meanLeafAngle(x) {
+  const N = 300, dt = (Math.PI / 2) / N;
+  let num = 0, den = 0;
+  for (let i = 0; i < N; i++) {
+    const t = (i + 0.5) * dt, s = Math.sin(t), c = Math.cos(t);
+    const f = 2 * x * s / Math.pow(c * c + x * x * s * s, 1.5);
+    num += t * f * dt; den += f * dt;
+  }
+  return (num / den) * 180 / Math.PI;
+}
+
+// ─── Variable LAD profile ─────────────────────────────────
+// x(z) = xbot + (xtop−xbot)·exp(−kz·z)
+// z = cumulative LAI from canopy top [m² m⁻²]
+function xOfZ(z, p) {
+  return p.xbot + (p.xtop - p.xbot) * Math.exp(-p.kz * z);
+}
+
+// Mean leaf angle at depth z
+function mlaOfZ(z, p) { return meanLeafAngle(xOfZ(z, p)); }
+
+// Numerical LAI inversion: find Ltot such that nadir transmittance = 1−fAPAR.
+// Uses midpoint rule with N_inv=200 layers.
+function LAIfromFAPAR_v(fAPAR, p, N_inv) {
+  N_inv = N_inv || 200;
+  const target = 1 - Math.min(0.9999, fAPAR);
+  // Nadir transmittance for a given Ltot:
+  function nadirTrans(Ltot) {
+    if (Ltot <= 0) return 1;
+    const dL = Ltot / N_inv;
+    let T = 1;
+    for (let i = 0; i < N_inv; i++) {
+      const z   = (i + 0.5) * dL;
+      const kbn = kb_nadir(xOfZ(z, p));
+      T *= Math.exp(-kbn * dL);
+    }
+    return T;
+  }
+  // Quick check: if even LAI=100 can't reach target, cap
+  if (nadirTrans(100) > target) return 100;
+  // Bisect for Ltot
+  let lo = 0, hi = 100;
+  for (let iter = 0; iter < 60; iter++) {
+    const mid = (lo + hi) / 2;
+    if (nadirTrans(mid) > target) lo = mid; else hi = mid;
+    if (hi - lo < 1e-5) break;
+  }
+  return (lo + hi) / 2;
+}
+
+/**
+ * Clear-sky PAR computation.
+ *
+ * Diffuse fraction (Spitters et al. type, user-specified):
+ *   f_d = (1 − a^m) / (1 + (1/f_a − 1)·a^m)
+ *   where a = 0.7 (clear-sky transmittance), f_a = 0.426, m = optical air mass.
+ *
+ * Beam on horizontal surface:
+ *   I_beam = PAR_TOA · sinβ · a^m
+ *
+ * Total (beam + diffuse):
+ *   f_d = I_diff / I_total  →  I_total = I_beam / (1 − f_d)
+ */
+function computeClearSky(lat, doy, pres) {
+  const phi  = lat * Math.PI / 180;
+  const decl = 23.45 * Math.PI / 180 * Math.sin(2 * Math.PI / 365 * (284 + doy));
+  const sinB = Math.sin(phi) * Math.sin(decl) + Math.cos(phi) * Math.cos(decl);
+  const beta = Math.asin(Math.min(1, Math.max(0, sinB)));
+  if (beta < 0.005) return null;
+
+  const PAR_TOA = 2550;                          // μmol m⁻² s⁻¹ at TOA (≈600 W/m² × 4.25)
+  const m   = (pres / 1013.25) / Math.sin(beta);
+  const a   = 0.7, fa = 0.426;
+  const am  = Math.pow(a, m);
+  const fd  = Math.max(0, Math.min(1, (1 - am) / (1 + (1 / fa - 1) * am)));
+  const I_beam  = PAR_TOA * Math.sin(beta) * am;
+  const I_diff  = fd < 0.9999 ? I_beam * fd / (1 - fd) : 0;
+  const I_total = I_beam + I_diff;
+
+  return {
+    m,
+    betaDeg: beta * 180 / Math.PI,
+    fd,
+    total: Math.max(0, Math.round(I_total)),
+    beam:  Math.max(0, Math.round(I_beam)),
+    diff:  Math.max(0, Math.round(I_diff))
+  };
+}
+
+/**
+ * Core radiation model with depth-varying leaf angle distribution.
+ * All absorbed fluxes in μmol m⁻² s⁻¹.
+ * LAI derived from fAPAR using kb at nadir (from x_top).
+ */
+function computeModel(p) {
+  const { lat, doy, pres, alpha, xtop, xbot, kz, kdp, pcd, fAPAR, fd, I0, phi, N } = p;
+
+  const Ltot   = LAIfromFAPAR_v(fAPAR, p);
+  const phiRad = lat * Math.PI / 180;
+  const decl   = 23.45 * Math.PI / 180 * Math.sin(2 * Math.PI / 365 * (284 + doy));
+  const sinB   = Math.sin(phiRad) * Math.sin(decl) + Math.cos(phiRad) * Math.cos(decl);
+  const beta   = Math.asin(Math.min(1, Math.max(0, sinB)));
+
+  if (beta < 0.005) return { error: true, msg: 'Sun below horizon at solar noon',
+                              beta: beta * 180 / Math.PI, Ltot };
+
+  const m    = (pres / 1013.25) / Math.sin(beta);
+  const sqA  = Math.sqrt(alpha);
+  const kdpp = kdp * sqA;
+  const rhoH  = (1 - sqA) / (1 + sqA);
+  const rhocd = pcd;
+
+  const Ib = I0 * (1 - fd);
+  const Id = I0 * fd;
+  const dL = Ltot / N;
+  const layers = [];
+  let T_b = 1.0;   // cumulative beam transmittance (unscattered)
+
+  for (let i = 0; i <= N; i++) {
+    const L    = i * dL;
+    const xi   = xOfZ(L, p);
+    const G_i  = G_ellips(xi, beta);
+    const kb_i = G_i / Math.sin(beta);
+    const kbp_i   = kb_i * sqA;
+    const rhocb_i = 1 - Math.exp(-2 * rhoH * kb_i / (1 + kb_i));
+    const Tbp_i   = Math.pow(T_b, sqA);   // = exp(−kbp cumulative integral)
+    const fsl     = T_b;
+
+    const dQb  = Ib * alpha * kb_i * T_b;
+    const dQsd = Math.max(0,
+                   Ib * kbp_i * (1 - rhocb_i) * Tbp_i
+                 + Id * kdpp  * (1 - rhocd)   * Math.exp(-kdpp * L)
+                 - dQb);
+    layers.push({ L, fsl, xi,
+                  dQsl: dQb + fsl * dQsd,
+                  dQsh: (1 - fsl) * dQsd,
+                  dQ:   dQb + dQsd });
+
+    // Advance T_b using midpoint x of this layer
+    if (i < N) {
+      const x_mid  = xOfZ(L + 0.5 * dL, p);
+      const G_mid  = G_ellips(x_mid, beta);
+      const kb_mid = G_mid / Math.sin(beta);
+      T_b *= Math.exp(-kb_mid * dL);
+    }
+  }
+
+  let Qsl = 0, Qsh = 0, Lsl = 0;
+  for (let i = 1; i <= N; i++) {
+    const w = dL;
+    Qsl += 0.5 * (layers[i-1].dQsl + layers[i].dQsl) * w;
+    Qsh += 0.5 * (layers[i-1].dQsh + layers[i].dQsh) * w;
+    Lsl += 0.5 * (layers[i-1].fsl  + layers[i].fsl)  * w;
+  }
+  const Q   = Qsl + Qsh;
+  const Lsh = Ltot - Lsl;
+
+  const Pmax_c  = phi * Q   / 1.57;
+  const Pmax_sl = phi * Qsl / 1.57;
+  const Pmax_sh = phi * Qsh / 1.57;
+
+  return {
+    error: false,
+    beta: beta * 180 / Math.PI, m,
+    Ltot, Lsl, Lsh, Qsl, Qsh, Q,
+    Pmax_c, Pmax_sl, Pmax_sh,
+    mla_top: meanLeafAngle(xtop),
+    mla_bot: meanLeafAngle(xbot),
+    mla_eff: mlaOfZ(Ltot * 0.5, p),
+    layers
+  };
+}
+
+// ═══════════════════════════════════════════════════════════
+// PHOTOSYNTHESIS — Non-rectangular hyperbola (NRH) + canopy LRC
+// ═══════════════════════════════════════════════════════════
+
+/**
+ * Non-rectangular hyperbola (NRH) light response.
+ * θ·A² − (φ·Q + Pmax)·A + φ·Q·Pmax = 0
+ * θ→0: smooth rectangular hyperbola; θ→1: sharp Blackman knee.
+ * Returns A in same units as Pmax.
+ */
+function nrh(phi, Pmax, theta, Q) {
+  if (Q <= 0 || Pmax <= 0) return 0;
+  if (theta < 1e-6) {
+    // Limiting case θ→0: rectangular hyperbola
+    return phi * Q * Pmax / (phi * Q + Pmax);
+  }
+  const b    = phi * Q + Pmax;
+  const disc = b * b - 4 * theta * phi * Q * Pmax;
+  return (b - Math.sqrt(Math.max(0, disc))) / (2 * theta);
+}
+
+/**
+ * Fit a single NRH to (I0, A) pairs from the diurnal canopy LRC.
+ *
+ * All three parameters are jointly optimised via Nelder-Mead simplex:
+ *   φ_c   — canopy-level initial slope (mol CO₂ per mol incident PAR)
+ *   Pmax_c — canopy photosynthetic capacity (asymptote of fitted LRC)
+ *   θ_c   — canopy curvature (NRH shape parameter)
+ *
+ * Parameters are transformed to unconstrained space (log for φ, Pmax;
+ * logit for θ) so the simplex never leaves the feasible region.
+ * Starting values are estimated from the data; the optimiser refines them.
+ *
+ * Returns { phiC, PmaxC, thetaC, r2 } or null if insufficient data.
+ */
+function fitCanopyNRH(I0vals, Avals) {
+  if (!I0vals || I0vals.length < 6) return null;
+
+  // Prepend (0,0) anchor — NRH passes through origin by construction
+  const Iv = [0, ...I0vals];
+  const Av = [0, ...Avals];
+  const n  = Iv.length;
+
+  // ── NRH prediction with analytic Jacobian ────────────────
+  function pred(phi, pmax, theta, I) {
+    if (I <= 0 || pmax <= 0 || phi <= 0) return { A: 0, dp: [0, 0, 0] };
+    const b    = phi * I + pmax;
+    const disc = b * b - 4 * theta * phi * I * pmax;
+    if (disc <= 1e-14 * b * b) {
+      const A = b / (2 * theta);
+      return { A, dp: [I / (2 * theta), 1 / (2 * theta), -A / theta] };
+    }
+    const D   = Math.sqrt(disc);
+    const A   = (b - D) / (2 * theta);
+    const t2D = 2 * theta * D;
+    const dA_dphi  = I  * (D - b + 2 * theta * pmax) / t2D;
+    const dA_dpmax = (D - b + 2 * theta * phi  * I)  / t2D;
+    const dA_dth   = (2 * theta * phi * I * pmax / D - (b - D)) / (2 * theta * theta);
+    return { A, dp: [dA_dphi, dA_dpmax, dA_dth] };
+  }
+
+  // ── 3×3 Gauss-Jordan solver (partial pivoting) ───────────
+  function solve3(H, rhs) {
+    const m = H.map((row, i) => [...row, rhs[i]]);
+    for (let col = 0; col < 3; col++) {
+      let mr = col;
+      for (let r = col + 1; r < 3; r++)
+        if (Math.abs(m[r][col]) > Math.abs(m[mr][col])) mr = r;
+      [m[col], m[mr]] = [m[mr], m[col]];
+      if (Math.abs(m[col][col]) < 1e-20) return null;
+      const pv = m[col][col];
+      for (let k = col; k <= 3; k++) m[col][k] /= pv;
+      for (let r = 0; r < 3; r++) {
+        if (r === col) continue;
+        const f = m[r][col];
+        for (let k = col; k <= 3; k++) m[r][k] -= f * m[col][k];
+      }
+    }
+    return [m[0][3], m[1][3], m[2][3]];
+  }
+
+  // ── Initial estimates ─────────────────────────────────────
+  const pts = I0vals.map((v, i) => ({ I: v, A: Avals[i] }))
+                    .filter(d => d.I > 0.1 && d.A > 0)
+                    .sort((a, b) => a.I - b.I);
+  if (pts.length < 4) return null;
+
+  const nLo = Math.max(2, Math.floor(pts.length / 4));
+  let phiSum = 0;
+  for (let j = 0; j < nLo; j++) phiSum += pts[j].A / pts[j].I;
+  let phi = Math.max(1e-5, phiSum / nLo);
+
+  const nHi = Math.max(2, Math.floor(pts.length / 8));
+  let pmaxSum = 0;
+  for (let j = pts.length - nHi; j < pts.length; j++) pmaxSum += pts[j].A;
+  let pmax = Math.max(1e-3, (pmaxSum / nHi) / 0.90);
+
+  let theta = 0.70;
+
+  // ── SSE helper ────────────────────────────────────────────
+  function sse(phi, pmax, theta) {
+    let s = 0;
+    for (let j = 0; j < n; j++) {
+      const e = pred(phi, pmax, theta, Iv[j]).A - Av[j];
+      s += e * e;
+    }
+    return s;
+  }
+
+  // ── Levenberg-Marquardt ───────────────────────────────────
+  let lambda  = 1e-3;
+  let curSse  = sse(phi, pmax, theta);
+  let best    = { phi, pmax, theta, sse: curSse };
+
+  for (let iter = 0; iter < 300; iter++) {
+    const JtJ = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    const Jtr = [0, 0, 0];
+    for (let j = 0; j < n; j++) {
+      const { A, dp } = pred(phi, pmax, theta, Iv[j]);
+      const r = A - Av[j];
+      for (let a = 0; a < 3; a++) {
+        Jtr[a] += dp[a] * r;
+        for (let b = 0; b < 3; b++) JtJ[a][b] += dp[a] * dp[b];
+      }
+    }
+    const H  = JtJ.map((row, a) =>
+      row.map((v, b) => v + (a === b ? lambda * Math.max(JtJ[a][a], 1e-10) : 0)));
+    const dp = solve3(H, Jtr.map(v => -v));
+    if (!dp) { lambda = Math.min(lambda * 10, 1e12); continue; }
+
+    const phi_n  = Math.max(1e-6, phi  + dp[0]);
+    const pmax_n = Math.max(1e-3, pmax + dp[1]);
+    const th_n   = Math.max(0.01, Math.min(0.9999, theta + dp[2]));
+    const newSse = sse(phi_n, pmax_n, th_n);
+
+    if (newSse < curSse) {
+      phi = phi_n; pmax = pmax_n; theta = th_n;
+      curSse = newSse;
+      lambda = Math.max(lambda / 5, 1e-12);
+      if (curSse < best.sse) best = { phi, pmax, theta, sse: curSse };
+    } else {
+      lambda = Math.min(lambda * 5, 1e12);
+    }
+    if (curSse < 1e-15) break;
+  }
+
+  // ── Nelder-Mead refinement from LM solution ───────────────
+  const ALPHA = 1.0, GAMMA = 2.0, RHO = 0.5, SIGMA = 0.5;
+  function sseFn(v) {
+    return sse(Math.exp(v[0]), Math.exp(v[1]), 1 / (1 + Math.exp(-v[2])));
+  }
+  const v0    = [Math.log(best.phi), Math.log(best.pmax),
+                 Math.log(best.theta / (1 - best.theta))];
+  const steps = [0.2, 0.15, 0.3];
+  let nmPts   = [{ v: v0, f: sseFn(v0) }];
+  for (let k = 0; k < 3; k++) {
+    const v = [...v0]; v[k] += steps[k];
+    nmPts.push({ v, f: sseFn(v) });
+  }
+  for (let iter = 0; iter < 200; iter++) {
+    nmPts.sort((a, b) => a.f - b.f);
+    if (nmPts[3].f - nmPts[0].f < 1e-14) break;
+    const cen = [0, 0, 0];
+    for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) cen[k] += nmPts[i].v[k] / 3;
+    const vr = cen.map((c, k) => c + ALPHA * (c - nmPts[3].v[k]));
+    const fr = sseFn(vr);
+    if (fr < nmPts[0].f) {
+      const ve = cen.map((c, k) => c + GAMMA * (vr[k] - c));
+      const fe = sseFn(ve);
+      nmPts[3] = fe < fr ? { v: ve, f: fe } : { v: vr, f: fr };
+    } else if (fr <= nmPts[2].f) {
+      nmPts[3] = { v: vr, f: fr };
+    } else {
+      const vc = cen.map((c, k) => c + RHO * (nmPts[3].v[k] - c));
+      const fc = sseFn(vc);
+      if (fc < nmPts[3].f) {
+        nmPts[3] = { v: vc, f: fc };
+      } else {
+        for (let i = 1; i <= 3; i++) {
+          const v = nmPts[0].v.map((b2, k) => b2 + SIGMA * (nmPts[i].v[k] - b2));
+          nmPts[i] = { v, f: sseFn(v) };
+        }
+      }
+    }
+  }
+  nmPts.sort((a, b) => a.f - b.f);
+  if (nmPts[0].f < best.sse) {
+    phi   = Math.exp(nmPts[0].v[0]);
+    pmax  = Math.exp(nmPts[0].v[1]);
+    theta = 1 / (1 + Math.exp(-nmPts[0].v[2]));
+  } else {
+    phi = best.phi; pmax = best.pmax; theta = best.theta;
+  }
+
+  // ── R² ────────────────────────────────────────────────
+  const Amean = Avals.reduce((s, v) => s + v, 0) / Avals.length;
+  let ssRes = 0, ssTot = 0;
+  for (let j = 0; j < I0vals.length; j++) {
+    ssRes += Math.pow(pred(phi, pmax, theta, I0vals[j]).A - Avals[j], 2);
+    ssTot += Math.pow(Avals[j] - Amean, 2);
+  }
+  return { phiC: phi, PmaxC: pmax, thetaC: theta, r2: ssTot > 0 ? 1 - ssRes / ssTot : 1 };
+}
+
+/**
+ * Compute canopy light response along the DIURNAL path (β from β_min → β_noon).
+ *
+ * Key distinction from a proportional I₀ sweep:
+ *   As β rises, I₀ increases BUT kb = G(x)/sinβ simultaneously decreases,
+ *   progressively recruiting deeper layers.  Under co-limitation, a purely
+ *   proportional sweep is mathematically identical to the single-leaf NRH
+ *   (scale-invariance of NRH when Pmax ∝ Q).  The diurnal geometry breaks
+ *   that symmetry and is the actual source of canopy linearity.
+ *
+ * Acclimated Pmax at each layer is fixed from the reference (noon) run.
+ * Also returns the proportional sweep for explicit comparison.
+ */
+function computeDiurnalLRC(p, r, mqr) {
+  const { phi, xtop, xbot, kz, alpha, kdp, pcd, lat, doy, pres, I0: I0noon, N } = p;
+  const theta = p.theta;
+  const dL    = r.Ltot / N;
+
+  // ── Per-layer midpoint values from reference (noon) run ──
+  const lmid = [];
+  for (let i = 1; i <= N; i++) {
+    const a = r.layers[i - 1], b2 = r.layers[i];
+    lmid.push({
+      dQsl: 0.5 * (a.dQsl + b2.dQsl),
+      dQsh: 0.5 * (a.dQsh + b2.dQsh),
+      fsl:  0.5 * (a.fsl  + b2.fsl),
+      Lmid: (i - 0.5) * dL            // cumulative LAI at this midpoint
+    });
+  }
+
+  // Acclimated Pmax: co-limitation at mean daytime absorbed Q per layer.
+  // NRH parameter adjusted by (2−θ): ensures A(2·Q̄) = φ·Q̄ for any θ < 1,
+  // removing the artificial suppression of A caused by NRH curvature alone.
+  // At θ=1 the factor is 1 (no change). Pmax_bio = φ·Q̄ is the biological target.
+  const pmCorr  = 2 - theta;
+  const Pmax_sl = mqr
+    ? mqr.meanQsl.map(q => phi * q * pmCorr)
+    : lmid.map(l => phi * l.dQsl / 1.57 * pmCorr);
+  const Pmax_sh = mqr
+    ? mqr.meanQsh.map(q => phi * q * pmCorr)
+    : lmid.map(l => phi * l.dQsh / 1.57 * pmCorr);
+
+  // Single-leaf equivalent (average noon Pmax, proportional Q)
+  const Qmean_lai = r.Q / r.Ltot;
+  const Pmax_avg  = mqr ? phi * (mqr.meanQsl.reduce((s,v)=>s+v,0) + mqr.meanQsh.reduce((s,v)=>s+v,0)) / (2 * N)
+                        : phi * Qmean_lai / 1.57;
+
+  // ── Solar geometry for diurnal sweep ──
+  const latRad = lat * Math.PI / 180;
+  const decl   = 23.45 * Math.PI / 180 * Math.sin(2 * Math.PI / 365 * (284 + doy));
+  const sinBnoon = Math.sin(latRad) * Math.sin(decl) + Math.cos(latRad) * Math.cos(decl);
+  const betaNoon = Math.asin(Math.min(1, Math.max(0, sinBnoon)));
+  if (betaNoon < 0.05) return null;
+
+  // Optical constants
+  const PAR_TOA = 2550, a_atm = 0.7, fa = 0.426;
+  const sqA    = Math.sqrt(alpha);
+  const kdpp   = kdp * sqA;
+  const rhoH   = (1 - sqA) / (1 + sqA);
+  const rhocd  = pcd;
+
+  // Sweep β from 5° to β_noon in nPts steps
+  const betaMin = 5 * Math.PI / 180;
+  const nPts    = 80;
+  const depths  = [0.1, 0.25, 0.5, 0.75, 0.9];
+
+  const I0_vals = [], diurnalA = [], propA = [], singlePropA = [];
+  const layerDisp = depths.map(frac => ({
+    frac,
+    label: `${Math.round(frac * 100)}% depth`,
+    diurnal: [], prop: []
+  }));
+
+  for (let j = 0; j <= nPts; j++) {
+    const beta = betaMin + (betaNoon - betaMin) * j / nPts;
+    const sinB = Math.sin(beta);
+
+    // Clear-sky I₀ at this β
+    const m     = (pres / 1013.25) / sinB;
+    const am    = Math.pow(a_atm, m);
+    const fd_b  = Math.max(0, Math.min(1, (1 - am) / (1 + (1 / fa - 1) * am)));
+    const Ib_b  = PAR_TOA * sinB * am;
+    const Id_b  = fd_b < 0.9999 ? Ib_b * fd_b / (1 - fd_b) : 0;
+    const I0_b  = Ib_b + Id_b;
+    I0_vals.push(I0_b);
+
+    // ── DIURNAL canopy: radiation with angle-dependent kb ──
+    // Use T_b accumulation with variable x(z)
+    let T_b = 1.0;
+    let Adiu = 0;
+    for (let i = 0; i < N; i++) {
+      const L     = lmid[i].Lmid;
+      const xi    = xOfZ(L, p);
+      const G_i   = G_ellips(xi, beta);
+      const kb_i  = G_i / sinB;
+      const kbp_i = kb_i * sqA;
+      const rhocb_i = 1 - Math.exp(-2 * rhoH * kb_i / (1 + kb_i));
+      const Tbp_i = Math.pow(T_b, sqA);
+      const fsl_i = T_b;
+
+      const dQb_i = Ib_b * alpha * kb_i * T_b;
+      const dQsd_i = Math.max(0,
+                       Ib_b * kbp_i * (1 - rhocb_i) * Tbp_i
+                     + Id_b * kdpp  * (1 - rhocd)   * Math.exp(-kdpp  * L)
+                     - dQb_i);
+      const dQsl_i = Math.max(0, dQb_i + fsl_i * dQsd_i);
+      const dQsh_i = Math.max(0, (1 - fsl_i) * dQsd_i);
+      const Asl_i  = nrh(phi, Pmax_sl[i], theta, dQsl_i);
+      const Ash_i  = nrh(phi, Pmax_sh[i], theta, dQsh_i);
+      Adiu += (Asl_i * fsl_i + Ash_i * (1 - fsl_i)) * dL;
+
+      // Advance T_b using midpoint x
+      if (i < N - 1) {
+        const x_mid  = xOfZ((i + 0.5) * dL, p);
+        const G_mid  = G_ellips(x_mid, beta);
+        const kb_mid = G_mid / sinB;
+        T_b *= Math.exp(-kb_mid * dL);
+      }
+    }
+    diurnalA.push(Adiu);
+
+    // ── PROPORTIONAL canopy: noon geometry, I₀ scaled only ──
+    // (Mathematically identical to single-leaf NRH under co-limitation)
+    const scale = I0_b / I0noon;
+    let Aprop = 0;
+    for (let i = 0; i < N; i++) {
+      const Asl = nrh(phi, Pmax_sl[i], theta, lmid[i].dQsl * scale);
+      const Ash = nrh(phi, Pmax_sh[i], theta, lmid[i].dQsh * scale);
+      Aprop += (Asl * lmid[i].fsl + Ash * (1 - lmid[i].fsl)) * dL;
+    }
+    propA.push(Aprop);
+
+    // Single equivalent leaf (proportional)
+    singlePropA.push(nrh(phi, Pmax_avg, theta, Qmean_lai * scale) * r.Ltot);
+
+    // ── Layer contributions at each β ──
+    layerDisp.forEach(lc => {
+      const idx = Math.min(N - 1, Math.max(0, Math.round(lc.frac * (N - 1))));
+      const L   = lmid[idx].Lmid;
+
+      // Diurnal layer
+      let T_b_layer = 1.0;
+      for (let i = 0; i < idx; i++) {
+        const x_mid  = xOfZ((i + 0.5) * dL, p);
+        const G_mid  = G_ellips(x_mid, beta);
+        const kb_mid = G_mid / sinB;
+        T_b_layer *= Math.exp(-kb_mid * dL);
+      }
+      const xi_layer = xOfZ(L, p);
+      const G_layer  = G_ellips(xi_layer, beta);
+      const kb_layer = G_layer / sinB;
+      const kbp_layer = kb_layer * sqA;
+      const rhocb_layer = 1 - Math.exp(-2 * rhoH * kb_layer / (1 + kb_layer));
+      const Tbp_layer = Math.pow(T_b_layer, sqA);
+      const fsl_i = T_b_layer;
+      const dQb_i = Ib_b * alpha * kb_layer * T_b_layer;
+      const dQsd_i = Math.max(0,
+                       Ib_b * kbp_layer * (1 - rhocb_layer) * Tbp_layer
+                     + Id_b * kdpp  * (1 - rhocd)   * Math.exp(-kdpp  * L)
+                     - dQb_i);
+      const dQsl_i = Math.max(0, dQb_i + fsl_i * dQsd_i);
+      const dQsh_i = Math.max(0, (1 - fsl_i) * dQsd_i);
+      lc.diurnal.push(
+        (nrh(phi, Pmax_sl[idx], theta, dQsl_i) * fsl_i +
+         nrh(phi, Pmax_sh[idx], theta, dQsh_i) * (1 - fsl_i)) * dL
+      );
+
+      // Proportional layer
+      lc.prop.push(
+        (nrh(phi, Pmax_sl[idx], theta, lmid[idx].dQsl * scale) * lmid[idx].fsl +
+         nrh(phi, Pmax_sh[idx], theta, lmid[idx].dQsh * scale) * (1 - lmid[idx].fsl)) * dL
+      );
+    });
+  }
+
+  return { I0_vals, diurnalA, propA, singlePropA, layerDisp, betaNoon };
+}
+
+/**
+ * Compute per-layer apparent light response curves (A vs incident PAR).
+ *
+ * For each of three representative layers (top, middle, bottom), sweeps β
+ * from β_min to β_noon and records:
+ *   x-axis: incident PAR at that layer depth
+ *           I_inc = Ib·T_b(z) + Id·exp(−k_dp·z)   [planar flux, per unit ground area]
+ *   y-axis: per-unit-LAI photosynthesis rate at that layer
+ *           A_i = NRH(φ, Pmax_sl, θ, dQsl)·fsl + NRH(φ, Pmax_sh, θ, dQsh)·(1−fsl)
+ *
+ * The (I_inc, A) pairs are then fitted with a 3-parameter NRH to extract
+ * apparent parameters: α_i^app, A_max,i^app, θ_i^app — all expressed per
+ * unit incident (not absorbed) irradiance, at that layer's depth.
+ *
+ * Returns { layerNames, layerIdxs, Lmids, sorted[{I_vals,A_vals}], fits[{phiC,PmaxC,thetaC,r2}] }
+ * or null if insufficient solar geometry.
+ */
+function computeLayerLRCs(p, r, mqr) {
+  if (!r || r.error || !mqr) return null;
+  const { phi, alpha, kdp, pcd, lat, doy, pres, N } = p;
+  const theta = p.theta;
+  const dL = r.Ltot / N;
+  const i_top = 0, i_q1 = Math.max(1, Math.round(N * 0.25)),
+        i_mid = Math.floor(N / 2), i_bot = N - 1;
+  const layerIdxs = [i_top, i_q1, i_mid, i_bot];
+  const layerNames = ['Top', '25%', '50%', 'Bottom'];
+  const Lmids = layerIdxs.map(i => (i + 0.5) * dL);
+  const Pmax_sl = mqr.meanQsl.map(q => phi * q);
+  const Pmax_sh = mqr.meanQsh.map(q => phi * q);
+  const latRad = lat * Math.PI / 180;
+  const decl = 23.45 * Math.PI / 180 * Math.sin(2 * Math.PI / 365 * (284 + doy));
+  const sinBnoon = Math.sin(latRad) * Math.sin(decl) + Math.cos(latRad) * Math.cos(decl);
+  const betaNoon = Math.asin(Math.min(1, Math.max(0, sinBnoon)));
+  if (betaNoon < 0.05) return null;
+  const PAR_TOA = 2550, a_atm = 0.7, fa = 0.426;
+  const sqA = Math.sqrt(alpha), kdpp = kdp * sqA;
+  const rhoH = (1 - sqA) / (1 + sqA), rhocd = pcd;
+  // PRECOMPUTE T_b and kb at noon for each target layer
+  const T_b_fixed = [1.0, 1.0, 1.0, 1.0];
+  const kb_fixed = [0, 0, 0, 0];
+  let T_b_acc = 1.0;
+  for (let i = 0; i < N; i++) {
+    const ti = layerIdxs.indexOf(i);
+    if (ti !== -1) {
+      T_b_fixed[ti] = T_b_acc;
+      kb_fixed[ti] = G_ellips(xOfZ(Lmids[ti], p), betaNoon) / sinBnoon;
+    }
+    if (i < N - 1) {
+      const x_mid = xOfZ((i + 0.5) * dL, p);
+      const G_mid = G_ellips(x_mid, betaNoon);
+      T_b_acc *= Math.exp(-(G_mid / sinBnoon) * dL);
+    }
+  }
+  // FULL diurnal sweep — β from 2° to β_noon, T_b and kb FIXED at noon values
+  const betaMin = 2 * Math.PI / 180;
+  const nPts = 80;
+  const I_arrs = [[], [], [], []];
+  const A_arrs = [[], [], [], []];
+  for (let j = 0; j <= nPts; j++) {
+    const beta = betaMin + (betaNoon - betaMin) * j / nPts;
+    const sinB = Math.sin(beta);
+    const m = (pres / 1013.25) / sinB;
+    const am = Math.pow(a_atm, m);
+    const fd = Math.max(0, Math.min(1, (1-am)/(1+(1/fa-1)*am)));
+    const Ib = PAR_TOA * sinB * am;
+    const Id = fd < 0.9999 ? Ib * fd / (1-fd) : 0;
+    for (let ti = 0; ti < 4; ti++) {
+      const i = layerIdxs[ti];
+      const L = Lmids[ti];
+      const Tb_i = T_b_fixed[ti];
+      const kb = kb_fixed[ti], kbp = kb * sqA;
+      const rhocb = 1 - Math.exp(-2 * rhoH * kb / (1+kb));
+      const Tbp = Math.pow(Tb_i, sqA);
+      const fsl = Tb_i;
+      const dQb = Ib * alpha * kb * Tb_i;
+      const dQsd = Math.max(0,
+        Ib * kbp * (1-rhocb) * Tbp + Id * kdpp * (1-rhocd) * Math.exp(-kdpp * L) - dQb);
+      const dQsl = Math.max(0, dQb + fsl * dQsd);
+      const dQsh = Math.max(0, (1-fsl) * dQsd);
+      // x-axis: mean absorbed PAR per unit LEAF area (µmol m⁻² leaf s⁻¹).
+      // Using leaf-area flux removes the kb singularity: at dawn, Ib→0 due to
+      // atmospheric path length, so dQsl→0 and A→0 together, giving the
+      // correct initial slope A/dQ → φ.
+      const I_leaf = dQsl * fsl + dQsh * (1 - fsl);
+      I_arrs[ti].push(I_leaf);
+      A_arrs[ti].push(
+        nrh(phi, Pmax_sl[i], theta, dQsl) * fsl +
+        nrh(phi, Pmax_sh[i], theta, dQsh) * (1-fsl)
+      );
+    }
+  }
+  const sorted = layerIdxs.map((_, ti) => {
+    const pairs = I_arrs[ti].map((I, k) => [I, A_arrs[ti][k]]);
+    pairs.sort((a, b) => a[0] - b[0]);
+    return { I_vals: pairs.map(pt => pt[0]), A_vals: pairs.map(pt => pt[1]) };
+  });
+  const fits = sorted.map(d => fitCanopyNRH(d.I_vals, d.A_vals));
+  return { layerNames, layerIdxs, Lmids, sorted, fits };
+}
+
+/**
+ * Compute mean daytime canopy A and P/Pmax ratios.
+ *
+ * Sweeps hour angle ω uniformly from –ω₀ (sunrise) to +ω₀ (sunset),
+ * giving equally-spaced time steps so a simple mean equals the time average.
+ * Acclimated Pmax fixed from the reference (noon) run.
+ *
+ * Also computes the theoretical single-leaf P/Pm for a sinusoidal diurnal
+ * irradiance with the same θ: the value the canopy would have if every leaf
+ * saw the same half-sine irradiance course with Pmax = φ·I_mean.
+ */
+function computeMeanDayA(p, r, mqr) {
+  const { phi, xtop, xbot, kz, alpha, kdp, pcd, lat, doy, pres, N } = p;
+  const theta = p.theta;
+  const dL = r.Ltot / N;
+
+  // Sunrise hour angle ω₀
+  const latRad = lat * Math.PI / 180;
+  const decl   = 23.45 * Math.PI / 180 * Math.sin(2 * Math.PI / 365 * (284 + doy));
+  const cosW0  = -Math.tan(latRad) * Math.tan(decl);
+  if (Math.abs(cosW0) > 1) return null;
+  const omega0 = Math.acos(Math.min(1, Math.max(-1, cosW0)));
+
+  // Fixed layer Pmax (acclimated to noon)
+  const lmid = [];
+  for (let i = 1; i <= N; i++) {
+    const a = r.layers[i - 1], b2 = r.layers[i];
+    lmid.push({
+      dQsl: 0.5 * (a.dQsl + b2.dQsl),
+      dQsh: 0.5 * (a.dQsh + b2.dQsh),
+      fsl:  0.5 * (a.fsl  + b2.fsl),
+      Lmid: (i - 0.5) * dL
+    });
+  }
+  // Biological Pmax (co-limitation target, for display and P/Pm denominator): φ·Q̄_mean
+  const Pmax_sl_bio = mqr
+    ? mqr.meanQsl.map(q => phi * q)
+    : lmid.map(l => phi * l.dQsl / 1.57);
+  const Pmax_sh_bio = mqr
+    ? mqr.meanQsh.map(q => phi * q)
+    : lmid.map(l => phi * l.dQsh / 1.57);
+
+  // NRH model parameter: Pmax_adj = φ·Q̄·(2−θ) ensures A(2·Q̄) = φ·Q̄ for any θ < 1.
+  // At θ=1 this equals Pmax_bio (no change). Prevents artificial P/Pm suppression.
+  const pmCorr  = 2 - theta;
+  const Pmax_sl = Pmax_sl_bio.map(v => v * pmCorr);
+  const Pmax_sh = Pmax_sh_bio.map(v => v * pmCorr);
+
+  // Canopy biological Pmax weighted by noon sunlit fractions (P/Pm denominator)
+  let Pmax_c_corr = 0;
+  for (let i = 0; i < N; i++) {
+    Pmax_c_corr += (Pmax_sl_bio[i] * lmid[i].fsl + Pmax_sh_bio[i] * (1 - lmid[i].fsl)) * dL;
+  }
+
+  const PAR_TOA = 2550, a_atm = 0.7, fa = 0.426;
+  const sqA = Math.sqrt(alpha), kdpp = kdp * sqA;
+  const rhoH = (1 - sqA) / (1 + sqA), rhocd = pcd;
+
+  // ── Canopy: uniform ω sweep (= uniform time steps) ──
+  const nPts = 120;
+  let sumA = 0;
+  for (let j = 0; j <= nPts; j++) {
+    const omega = -omega0 + 2 * omega0 * j / nPts;
+    const sinB  = Math.sin(latRad) * Math.sin(decl)
+                + Math.cos(latRad) * Math.cos(decl) * Math.cos(omega);
+    if (sinB < 0.01) continue;
+
+    const beta  = Math.asin(Math.min(1, sinB));
+    const m     = (pres / 1013.25) / sinB;
+    const am    = Math.pow(a_atm, m);
+    const fd    = Math.max(0, Math.min(1, (1 - am) / (1 + (1 / fa - 1) * am)));
+    const Ib    = PAR_TOA * sinB * am;
+    const Id    = fd < 0.9999 ? Ib * fd / (1 - fd) : 0;
+
+    let T_b = 1.0;
+    let Acan = 0;
+    for (let i = 0; i < N; i++) {
+      const L     = lmid[i].Lmid;
+      const xi    = xOfZ(L, p);
+      const G_i   = G_ellips(xi, beta);
+      const kb    = G_i / sinB, kbp = kb * sqA;
+      const rhocb = 1 - Math.exp(-2 * rhoH * kb / (1 + kb));
+      const Tbp   = Math.pow(T_b, sqA);
+      const fsl_i = T_b;
+
+      const dQb   = Ib * alpha * kb * T_b;
+      const dQsd  = Math.max(0,
+                      Ib * kbp  * (1 - rhocb) * Tbp
+                    + Id * kdpp * (1 - rhocd)  * Math.exp(-kdpp * L)
+                    - dQb);
+      const dQsl_i = Math.max(0, dQb + fsl_i * dQsd);
+      const dQsh_i = Math.max(0, (1 - fsl_i) * dQsd);
+      Acan += (nrh(phi, Pmax_sl[i], theta, dQsl_i) * fsl_i +
+               nrh(phi, Pmax_sh[i], theta, dQsh_i) * (1 - fsl_i)) * dL;
+
+      // Advance T_b using midpoint x
+      if (i < N - 1) {
+        const x_mid  = xOfZ((i + 0.5) * dL, p);
+        const G_mid  = G_ellips(x_mid, beta);
+        const kb_mid = G_mid / sinB;
+        T_b *= Math.exp(-kb_mid * dL);
+      }
+    }
+    sumA += Acan;
+  }
+  const meanA     = sumA / (nPts + 1);
+  const canopyPPm = Pmax_c_corr > 0 ? meanA / Pmax_c_corr : 0;
+
+  // ── Theoretical single-leaf P/Pm for sinusoidal irradiance ──
+  // I(t) = Imax·sin(πt/D),  Pmax_bio = φ·Imean = φ·(2/π)·Imax (normalised: =1)
+  // NRH parameter Pmax_adj = (2−θ) (normalised), so A(2·Q̄) = 1 = Pmax_bio.
+  // P/Pm denominator remains Pmax_bio = 1; the (2−θ) factor is purely in the param.
+  const nLeaf = 400;
+  const du    = (Math.PI / 2) / nLeaf;
+  let leafIntegral = 0;
+  for (let j = 0; j <= nLeaf; j++) {
+    const u = j * du;
+    const Q = (Math.PI / 2) * Math.sin(u);
+    const w = (j === 0 || j === nLeaf) ? 0.5 : 1.0;
+    leafIntegral += w * nrh(1, pmCorr, theta, Q);  // pmCorr = 2−θ
+  }
+  const leafPPm = (2 / Math.PI) * (leafIntegral * du);
+
+  return { meanA, canopyPPm, leafPPm, Pmax_c_corr };
+}
+
+/**
+ * Compute per-layer mean absorbed Q across the full diurnal cycle.
+ *
+ * Sweeps hour angle ω uniformly (equal time steps) and accumulates
+ * per-layer dQsl and dQsh, plus mean incident I₀.  Pure radiation
+ * calculation — no photosynthesis — so result is independent of Pmax.
+ *
+ * Returns { meanQsl[], meanQsh[], meanI0, I0noon, ratio } or null if
+ * the sun is always below the horizon.
+ */
+function computeMeanLayerQ(p, r) {
+  const { xtop, xbot, kz, alpha, kdp, pcd, lat, doy, pres, N } = p;
+  const dL = r.Ltot / N;
+
+  const latRad = lat * Math.PI / 180;
+  const decl   = 23.45 * Math.PI / 180 * Math.sin(2 * Math.PI / 365 * (284 + doy));
+  const cosW0  = -Math.tan(latRad) * Math.tan(decl);
+  if (Math.abs(cosW0) > 1) return null;
+  const omega0 = Math.acos(Math.min(1, Math.max(-1, cosW0)));
+
+  const PAR_TOA = 2550, a_atm = 0.7, fa = 0.426;
+  const sqA = Math.sqrt(alpha), kdpp = kdp * sqA;
+  const rhoH = (1 - sqA) / (1 + sqA), rhocd = pcd;
+
+  // Layer midpoint depths
+  const Lmids = [];
+  for (let i = 1; i <= N; i++) Lmids.push((i - 0.5) * dL);
+
+  const sumQsl = new Array(N).fill(0);
+  const sumQsh = new Array(N).fill(0);
+  let sumI0 = 0, nValid = 0;
+
+  const nPts = 120;
+  for (let j = 0; j <= nPts; j++) {
+    const omega = -omega0 + 2 * omega0 * j / nPts;
+    const sinB  = Math.sin(latRad) * Math.sin(decl)
+                + Math.cos(latRad) * Math.cos(decl) * Math.cos(omega);
+    if (sinB < 0.01) continue;
+
+    const beta  = Math.asin(Math.min(1, sinB));
+    const m     = (pres / 1013.25) / sinB;
+    const am    = Math.pow(a_atm, m);
+    const fd    = Math.max(0, Math.min(1, (1 - am) / (1 + (1 / fa - 1) * am)));
+    const Ib    = PAR_TOA * sinB * am;
+    const Id    = fd < 0.9999 ? Ib * fd / (1 - fd) : 0;
+
+    sumI0 += Ib + Id;
+    nValid++;
+
+    let T_b = 1.0;
+    for (let i = 0; i < N; i++) {
+      const L     = Lmids[i];
+      const xi    = xOfZ(L, p);
+      const G_i   = G_ellips(xi, beta);
+      const kb    = G_i / sinB, kbp = kb * sqA;
+      const rhocb = 1 - Math.exp(-2 * rhoH * kb / (1 + kb));
+      const Tbp   = Math.pow(T_b, sqA);
+      const fsl_i = T_b;
+
+      const dQb   = Ib * alpha * kb * T_b;
+      const dQsd  = Math.max(0,
+                      Ib * kbp  * (1 - rhocb) * Tbp
+                    + Id * kdpp * (1 - rhocd)  * Math.exp(-kdpp * L)
+                    - dQb);
+      sumQsl[i] += Math.max(0, dQb + fsl_i * dQsd);
+      sumQsh[i] += Math.max(0, (1 - fsl_i) * dQsd);
+
+      // Advance T_b using midpoint x
+      if (i < N - 1) {
+        const x_mid  = xOfZ((i + 0.5) * dL, p);
+        const G_mid  = G_ellips(x_mid, beta);
+        const kb_mid = G_mid / sinB;
+        T_b *= Math.exp(-kb_mid * dL);
+      }
+    }
+  }
+
+  if (nValid === 0) return null;
+
+  const meanQsl = sumQsl.map(v => v / nValid);
+  const meanQsh = sumQsh.map(v => v / nValid);
+  const meanI0  = sumI0 / nValid;
+
+  // Clear-sky I₀ at solar noon (same atmosphere model)
+  const sinBnoon = Math.sin(latRad) * Math.sin(decl) + Math.cos(latRad) * Math.cos(decl);
+  const betaNoon = Math.asin(Math.min(1, Math.max(0, sinBnoon)));
+  const mNoon    = (pres / 1013.25) / Math.sin(betaNoon);
+  const amNoon   = Math.pow(a_atm, mNoon);
+  const fdNoon   = Math.max(0, Math.min(1, (1 - amNoon) / (1 + (1 / fa - 1) * amNoon)));
+  const IbNoon   = PAR_TOA * Math.sin(betaNoon) * amNoon;
+  const IdNoon   = fdNoon < 0.9999 ? IbNoon * fdNoon / (1 - fdNoon) : 0;
+  const I0noon   = IbNoon + IdNoon;
+
+  return { meanQsl, meanQsh, meanI0, I0noon, ratio: meanI0 / I0noon };
+}
+
+// ═══════════════════════════════════════════════════════════
+// CHART HELPERS
+// ═══════════════════════════════════════════════════════════
+
+const _charts = {};
+function makeOrUpdate(id, type, data, opts) {
+  if (_charts[id]) { _charts[id].data = data; _charts[id].options = opts; _charts[id].update('none'); }
+  else _charts[id] = new Chart(document.getElementById(id), { type, data, options: opts });
+}
+function baseOpts(xLabel, yLabel, yMin, yMax) {
+  const o = {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    interaction: { intersect: false, mode: 'index' },
+    plugins: {
+      legend: { labels: { font: { size: 11 }, boxWidth: 14, padding: 8 } },
+      tooltip: { callbacks: { label: ctx => ` ${ctx.dataset.label}: ${Number(ctx.parsed.y).toFixed(2)}` }}
+    },
+    scales: {
+      x: { ticks: { font: { size: 10 }, maxTicksLimit: 8 },
+           title: { display: true, text: xLabel, font: { size: 11 } } },
+      y: { ticks: { font: { size: 10 } },
+           title: { display: true, text: yLabel, font: { size: 11 } } }
+    }
+  };
+  if (yMin !== undefined) o.scales.y.min = yMin;
+  if (yMax !== undefined) o.scales.y.max = yMax;
+  return o;
+}
+
+// ═══════════════════════════════════════════════════════════
+// RENDER
+// ═══════════════════════════════════════════════════════════
+
+function drawLADProfile(p, r) {
+  // Build LAD profile chart: x(z) and MLA(z)
+  const zPts = 50;
+  const zVals = [], xVals = [], mlaVals = [];
+  for (let i = 0; i <= zPts; i++) {
+    const z = r.Ltot * i / zPts;
+    zVals.push(z.toFixed(2));
+    const xi = xOfZ(z, p);
+    xVals.push(xi.toFixed(3));
+    mlaVals.push(mlaOfZ(z, p).toFixed(1));
+  }
+
+  makeOrUpdate('c_lad_profile', 'line', {
+    labels: zVals,
+    datasets: [
+      {
+        label: 'x(z) ellipsoidal parameter',
+        data: xVals,
+        borderColor: '#27ae60', borderWidth: 2.5, pointRadius: 0, fill: false,
+        yAxisID: 'y'
+      },
+      {
+        label: 'MLA(z) mean leaf angle (°)',
+        data: mlaVals,
+        borderColor: '#e67e22', borderWidth: 2, pointRadius: 0, fill: false,
+        borderDash: [4, 4],
+        yAxisID: 'y2'
+      }
+    ]
+  }, {
+    responsive: true, maintainAspectRatio: false, animation: false,
+    interaction: { intersect: false, mode: 'index' },
+    plugins: {
+      legend: { labels: { font: { size: 11 }, boxWidth: 14, padding: 8 } }
+    },
+    scales: {
+      x: {
+        ticks: { font: { size: 10 }, maxTicksLimit: 8 },
+        title: { display: true, text: 'Cumulative LAI (m² m⁻²)', font: { size: 11 } }
+      },
+      y: {
+        position: 'left',
+        ticks: { font: { size: 10 } },
+        title: { display: true, text: 'x (ellipsoidal)', font: { size: 11 } }
+      },
+      y2: {
+        position: 'right',
+        ticks: { font: { size: 10 } },
+        title: { display: true, text: 'MLA (°)', font: { size: 11 } },
+        grid: { drawOnChartArea: false }
+      }
+    }
+  });
+}
+
+function render() {
+  const p  = getParams();
+  const r  = computeModel(p);
+  const cs = computeClearSky(p.lat, p.doy, p.pres);
+
+  // Compute diurnal mean quantities up front (needed by infobar, row2, row3, and LRC)
+  const mqr  = r.error ? null : computeMeanLayerQ(p, r);
+  const dayA = r.error ? null : computeMeanDayA(p, r, mqr);
+
+  // Info bar
+  const bar = document.getElementById('infobar');
+  if (r.error) {
+    bar.innerHTML = `<span class="warn">⚠ ${r.msg} (β=${r.beta.toFixed(1)}°)</span>
+      <span class="kv">Derived LAI: <strong>${r.Ltot.toFixed(2)}</strong></span>`;
+    return;
+  }
+
+  const csStr = cs
+    ? `Clear-sky I₀: <strong>${cs.total}</strong> μmol m⁻²s⁻¹ · f<sub>d</sub>: <strong>${cs.fd.toFixed(3)}</strong>`
+    : `Clear-sky I₀: <strong>—</strong>`;
+
+  const mqrStr = mqr
+    ? `<span class="sep">|</span><span class="kv">Ī₀/I₀<sub>noon</sub>: <strong>${mqr.ratio.toFixed(4)}</strong></span>` +
+      `<span class="kv">Ī₀: <strong>${mqr.meanI0.toFixed(0)}</strong> μmol m⁻²s⁻¹</span>`
+    : '';
+
+  bar.innerHTML = [
+    `<span class="kv">☀ β: <strong>${r.beta.toFixed(1)}°</strong></span>`,
+    `<span class="kv">m: <strong>${r.m.toFixed(2)}</strong></span>`,
+    `<span class="kv">LAI: <strong>${r.Ltot.toFixed(2)}</strong></span>`,
+    `<span class="kv">MLA<sub>top</sub>: <strong>${r.mla_top.toFixed(1)}°</strong></span>`,
+    `<span class="kv">MLA<sub>bot</sub>: <strong>${r.mla_bot.toFixed(1)}°</strong></span>`,
+    `<span class="sep">|</span>`,
+    `<span class="kv">${csStr}</span>`,
+    mqrStr,
+  ].join('');
+
+  // ── Metrics row 1 ─────────────────────────────────────────
+  const f1 = v => v.toFixed(1);
+  document.getElementById('metrics-row1').innerHTML = `
+    <div class="metric">
+      <div class="big">${f1(r.Q)}<span class="unit"> μmol m⁻²s⁻¹</span></div>
+      <div class="sub">Total canopy absorbed PAR</div>
+    </div>
+    <div class="metric">
+      <div class="big">${f1(r.Qsl)}<span class="unit"> μmol m⁻²s⁻¹</span></div>
+      <div class="sub">Absorbed by sunlit leaves</div>
+    </div>
+    <div class="metric">
+      <div class="big">${f1(r.Qsh)}<span class="unit"> μmol m⁻²s⁻¹</span></div>
+      <div class="sub">Absorbed by shaded leaves</div>
+    </div>
+    <div class="metric">
+      <div class="big">${r.Ltot.toFixed(2)}</div>
+      <div class="sub">Total LAI</div>
+      <div class="sub2">(sl ${r.Lsl.toFixed(2)} / sh ${r.Lsh.toFixed(2)})</div>
+    </div>`;
+
+  // ── Metrics row 2 ─────────────────────────────────────────
+  const f2     = v => v.toFixed(3);
+  const Q_frac = r.Q / p.I0;
+  const fResid = p.fAPAR - Q_frac;
+  const residStr = (fResid >= 0 ? '+' : '') + fResid.toFixed(4);
+  const residCol = Math.abs(fResid) < 0.001 ? '#27ae60' : fResid > 0 ? '#e67e22' : '#c0392b';
+
+  // Compute correct Pmax display values from mqr (mean daytime Q) if available
+  let Pmax_c_disp = r.Pmax_c, Pmax_sl_disp = r.Pmax_sl, Pmax_sh_disp = r.Pmax_sh;
+  let pmaxLabel = 'φ·Q<sub>noon</sub>/1.57 (approx)';
+  if (dayA) {
+    // Use Pmax_c_corr from computeMeanDayA (which used mqr-based per-layer Pmax)
+    Pmax_c_disp = dayA.Pmax_c_corr;
+    // Compute weighted sl/sh totals from mqr layers
+    if (mqr) {
+      const dL2 = r.Ltot / p.N;
+      let psl = 0, psh = 0;
+      for (let i = 0; i < p.N; i++) {
+        const fsl = 0.5 * (r.layers[i].fsl + r.layers[i + 1].fsl);
+        psl += p.phi * mqr.meanQsl[i] * fsl * dL2;
+        psh += p.phi * mqr.meanQsh[i] * (1 - fsl) * dL2;
+      }
+      Pmax_sl_disp = psl;
+      Pmax_sh_disp = psh;
+    }
+    pmaxLabel = 'φ·Q̄<sub>mean</sub> (diurnal avg)';
+  }
+
+  document.getElementById('metrics-row2').innerHTML = `
+    <div class="metric pmax-c">
+      <div class="big">${f2(Pmax_c_disp)}<span class="unit"> μmol CO₂ m⁻²s⁻¹</span></div>
+      <div class="sub">P<sub>max,canopy</sub> = ${pmaxLabel}</div>
+    </div>
+    <div class="metric row2">
+      <div class="big">${f2(Pmax_sl_disp)}<span class="unit"> μmol CO₂ m⁻²s⁻¹</span></div>
+      <div class="sub">P<sub>max,sunlit</sub> (sunlit LAI weighted)</div>
+    </div>
+    <div class="metric row2">
+      <div class="big">${f2(Pmax_sh_disp)}<span class="unit"> μmol CO₂ m⁻²s⁻¹</span></div>
+      <div class="sub">P<sub>max,shaded</sub> (shaded LAI weighted)</div>
+    </div>
+    <div class="metric row2">
+      <div class="big" style="color:${residCol}">${residStr}</div>
+      <div class="sub">fAPAR − Q<sub>abs</sub>/I₀ at <em>current solar angle</em> (instantaneous)</div>
+      <div class="sub2">Q/I₀ = ${Q_frac.toFixed(4)} · Derived LAI from nadir k<sub>b</sub>(x<sub>top</sub>) · Variable LAD with depth</div>
+    </div>`;
+
+  // ── Metrics row 3: P/Pmax — prior theory vs correct integrals ─
+  if (dayA) {
+    // Prior theory: NRH evaluated at Ī (Jensen error: treats f(Ī) as Ē[f(I)])
+    // With co-limitation Pmax = φ·Ī, so φ·Ī/Pmax = 1; analytical: (1−√(1−θ))/θ
+    const th = p.theta;
+    const priorPPm = th < 1e-4 ? 0.5 : (1 - Math.sqrt(1 - th)) / th;
+
+    const ratioCol = v => v > 0.72 ? '#27ae60' : v > 0.52 ? '#e67e22' : '#c0392b';
+    const diff1 = dayA.leafPPm  - priorPPm;       // Jensen correction (temporal)
+    const diff2 = dayA.canopyPPm - dayA.leafPPm;  // canopy-structure correction
+
+    document.getElementById('metrics-row3').innerHTML = `
+      <div class="metric row2" style="border-top:2px solid #c0392b">
+        <div class="big" style="color:#c0392b">${priorPPm.toFixed(4)}</div>
+        <div class="sub"><strong>P̄/P<sub>max</sub> — prior theory</strong> (artifact baseline)</div>
+        <div class="sub2">= (1−√(1−θ))/θ · f(Q̄) with uncorrected P<sub>max</sub>=φ·Q̄; ignores both Jensen & θ-correction</div>
+      </div>
+      <div class="metric row2" style="border-top:2px solid #9b59b6">
+        <div class="big" style="color:#9b59b6">${dayA.leafPPm.toFixed(4)}</div>
+        <div class="sub"><strong>P̄/P<sub>max</sub> — single leaf</strong> (Ē[f(I)], sinusoidal, θ-corrected P<sub>max</sub>)</div>
+        <div class="sub2">vs prior: ${diff1>=0?'+':''}${diff1.toFixed(4)} · ${diff1>=0?'P<sub>max</sub>(θ) correction &gt; Jensen':'Jensen concavity dominates'}</div>
+      </div>
+      <div class="metric row2" style="border-top:2px solid #2c5f2e">
+        <div class="big" style="color:#2c5f2e">${dayA.canopyPPm.toFixed(4)}</div>
+        <div class="sub"><strong>P̄/P<sub>max</sub> — canopy</strong> (Ē[f(I)], diurnal geometry, θ-corrected P<sub>max</sub>)</div>
+        <div class="sub2">Canopy vs leaf: ${diff2>=0?'+':''}${diff2.toFixed(4)} · depth & angle distribution effect</div>
+      </div>
+      <div class="metric row2" style="border-top:2px solid #2980b9">
+        <div class="big">${dayA.meanA.toFixed(3)}<span class="unit" style="font-size:0.55em"> μmol CO₂ m⁻²s⁻¹</span></div>
+        <div class="sub">Mean daytime canopy A</div>
+        <div class="sub2">= P̄/P<sub>max</sub> × P<sub>max,canopy</sub> (${dayA.Pmax_c_corr.toFixed(3)} μmol m⁻²s⁻¹, Q̄<sub>mean</sub>)</div>
+      </div>`;
+  } else {
+    document.getElementById('metrics-row3').innerHTML = '';
+  }
+
+  // ── Chart 1: Absorption profile ───────────────────────────
+  const layers = r.layers, lL = layers.map(l => l.L.toFixed(2));
+  makeOrUpdate('c_profile', 'line', { labels: lL, datasets: [
+    { label: 'Sunlit', data: layers.map(l => l.dQsl.toFixed(3)),
+      borderColor: '#e67e22', backgroundColor: 'rgba(230,126,34,0.12)',
+      borderWidth: 2, pointRadius: 0, fill: true },
+    { label: 'Shaded', data: layers.map(l => l.dQsh.toFixed(3)),
+      borderColor: '#3498db', backgroundColor: 'rgba(52,152,219,0.12)',
+      borderWidth: 2, pointRadius: 0, fill: true },
+    { label: 'Total', data: layers.map(l => l.dQ.toFixed(3)),
+      borderColor: '#2c5f2e', borderWidth: 2, pointRadius: 0, borderDash: [5,3], fill: false }
+  ]}, baseOpts('Cumulative LAI from top', 'Absorbed PAR (μmol m⁻² s⁻¹ LAI⁻¹)', 0));
+
+  // ── Chart 2: Fractions ────────────────────────────────────
+  makeOrUpdate('c_fracs', 'line', { labels: lL, datasets: [
+    { label: 'Sunlit fraction', data: layers.map(l => l.fsl.toFixed(4)),
+      borderColor: '#e67e22', backgroundColor: 'rgba(230,126,34,0.2)',
+      borderWidth: 2, pointRadius: 0, fill: true },
+    { label: 'Shaded fraction', data: layers.map(l => (1-l.fsl).toFixed(4)),
+      borderColor: '#3498db', backgroundColor: 'rgba(52,152,219,0.2)',
+      borderWidth: 2, pointRadius: 0, fill: true }
+  ]}, baseOpts('Cumulative LAI from top', 'Fraction of leaf area', 0, 1));
+
+  // ── LAD Profile Chart ────────────────────────────────────
+  drawLADProfile(p, r);
+
+  // ── Sunlit/Shaded at noon ────────────────────────────────
+  makeOrUpdate('c_sweep_parts', 'line', { labels: lL, datasets: [
+    { label: 'Sunlit absorbed (μmol m⁻² s⁻¹)',
+      data: layers.map(l => l.dQsl.toFixed(2)),
+      borderColor: '#e67e22', backgroundColor: 'rgba(230,126,34,0.15)',
+      borderWidth: 2, pointRadius: 0, fill: true },
+    { label: 'Shaded absorbed (μmol m⁻² s⁻¹)',
+      data: layers.map(l => l.dQsh.toFixed(2)),
+      borderColor: '#3498db', backgroundColor: 'rgba(52,152,219,0.15)',
+      borderWidth: 2, pointRadius: 0, fill: true }
+  ]}, baseOpts('Cumulative LAI from top', 'Absorbed PAR (μmol m⁻² s⁻¹)', 0));
+
+  // ── Per-layer apparent NRH light response curves ─────────────
+  const llrc = computeLayerLRCs(p, r, mqr);
+  if (llrc) {
+    // Colour palette: dark trace + lighter dashed fit for each layer
+    const layerColours = [
+      { trace: '#2c5f2e', fit: '#5aad5e' },   // Top    — green
+      { trace: '#7d3c98', fit: '#bb8fce' },   // 25%    — purple
+      { trace: '#c0392b', fit: '#e67e22' },   // 50%    — red/orange
+      { trace: '#2471a3', fit: '#5dade2' }    // Bottom — blue
+    ];
+
+    const I_max_top = (llrc.sorted[0].I_vals.length > 0)
+      ? Math.max(...llrc.sorted[0].I_vals) : 1500;
+
+    const layerDatasets = [];
+    llrc.sorted.forEach((d, ti) => {
+      const name = llrc.layerNames[ti];
+      const Lz   = llrc.Lmids[ti].toFixed(2);
+      const fit  = llrc.fits[ti];
+      const col  = layerColours[ti];
+
+      // Simulated trace (line, no markers)
+      layerDatasets.push({
+        label: `${name} layer (z = ${Lz} m² m⁻²) — noon geometry`,
+        data: d.I_vals.map((I, k) => ({ x: I, y: d.A_vals[k] })),
+        borderColor: col.trace, borderWidth: 1.5, pointRadius: 0,
+        showLine: true, fill: false, tension: 0
+      });
+
+      // Smooth fitted NRH curve
+      if (fit) {
+        const I_max = I_max_top;
+        const fitPts = [];
+        for (let k = 0; k <= 80; k++) {
+          const I = I_max * k / 80;
+          fitPts.push({ x: I, y: nrh(fit.phiC, fit.PmaxC, fit.thetaC, I) });
+        }
+        layerDatasets.push({
+          label: `${name} NRH: α=${fit.phiC.toFixed(4)}, A_max=${fit.PmaxC.toFixed(3)}, θ=${fit.thetaC.toFixed(3)} (R²=${fit.r2.toFixed(3)})`,
+          data: fitPts,
+          borderColor: col.fit, borderWidth: 2.2, pointRadius: 0,
+          borderDash: [6, 3], showLine: true, fill: false
+        });
+      }
+    });
+
+    makeOrUpdate('c_lrc', 'scatter', { datasets: layerDatasets }, {
+      responsive: true, maintainAspectRatio: false, animation: false,
+      interaction: { intersect: false, mode: 'nearest' },
+      plugins: {
+        legend: { labels: { font: { size: 10 }, boxWidth: 14, padding: 5 } },
+        tooltip: { callbacks: {
+          label: ctx => ` ${ctx.dataset.label}: I=${ctx.parsed.x.toFixed(0)} μmol, A=${ctx.parsed.y.toFixed(4)}`
+        }}
+      },
+      scales: {
+        x: { ticks: { font: { size: 10 }, maxTicksLimit: 8 },
+             title: { display: true, text: 'Absorbed PAR per leaf area (μmol m⁻² leaf s⁻¹)', font: { size: 11 } },
+             min: 0, max: I_max_top },
+        y: { ticks: { font: { size: 10 } },
+             title: { display: true, text: 'Layer A (μmol CO₂ m⁻² LAI⁻¹ s⁻¹)', font: { size: 11 } },
+             min: 0 }
+      }
+    });
+
+    // ── Canopy LRC with fitted NRH overlay (uses diurnal LRC data) ──
+    const lrc = computeDiurnalLRC(p, r, mqr);
+    const fit  = lrc ? fitCanopyNRH(lrc.I0_vals, lrc.diurnalA) : null;
+    const fitDatasets = lrc ? [
+      { label: 'Diurnal canopy A',
+        data: lrc.diurnalA.map(v => v.toFixed(4)),
+        borderColor: '#2c5f2e', backgroundColor: 'rgba(44,95,46,0.08)',
+        borderWidth: 2.5, pointRadius: 0, fill: true }
+    ] : [];
+    if (fit) {
+      fitDatasets.push({
+        label: `Fitted NRH (θ_c=${fit.thetaC.toFixed(3)}, R²=${fit.r2.toFixed(4)})`,
+        data: lrc.I0_vals.map(I => nrh(fit.phiC, fit.PmaxC, fit.thetaC, I).toFixed(4)),
+        borderColor: '#e67e22', borderWidth: 1.8, pointRadius: 0,
+        borderDash: [6, 3], fill: false
+      });
+    }
+    const lrcLab = lrc ? lrc.I0_vals.map(v => v.toFixed(0)) : [];
+    makeOrUpdate('c_lrc_layers', 'line', { labels: lrcLab, datasets: fitDatasets }, {
+      ...baseOpts('Incident PAR I₀ (μmol m⁻² s⁻¹)', 'Canopy A (μmol CO₂ m⁻² s⁻¹)', 0),
+      plugins: {
+        legend: { labels: { font: { size: 10 }, boxWidth: 14, padding: 5 } },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.dataset.label}: ${Number(ctx.parsed.y).toFixed(4)}` }}
+      }
+    });
+
+    // ── Metrics row 4: leaf vs canopy curvature from 3-param NRH fit ─
+    if (fit) {
+      const th = p.theta;
+      const dTheta   = fit.thetaC - th;
+      const dSign    = dTheta >= 0 ? '+' : '';
+      const thetaCol = fit.thetaC < th - 0.02 ? '#27ae60'
+                     : fit.thetaC < th + 0.02 ? '#e67e22' : '#c0392b';
+      // Fitted Pmax vs model Pmax (from computed mean-Q)
+      const pmaxModel = dayA ? dayA.Pmax_c_corr : r.Pmax_c;
+      const pmaxDiff  = fit.PmaxC - pmaxModel;
+      const pmaxSign  = pmaxDiff >= 0 ? '+' : '';
+
+      document.getElementById('metrics-row4').innerHTML = `
+        <div class="metric row2" style="border-top:2px solid #e67e22">
+          <div class="big" style="color:#e67e22">${th.toFixed(3)}</div>
+          <div class="sub"><strong>θ<sub>leaf</sub></strong> — input curvature</div>
+          <div class="sub2">NRH curvature of individual leaves</div>
+        </div>
+        <div class="metric row2" style="border-top:2px solid ${thetaCol}">
+          <div class="big" style="color:${thetaCol}">${fit.thetaC.toFixed(3)}</div>
+          <div class="sub"><strong>θ<sub>canopy</sub></strong> — 3-param NRH fit</div>
+          <div class="sub2">Δθ = ${dSign}${dTheta.toFixed(3)} · ${dTheta < 0 ? 'canopy linearises ↓' : 'canopy steepens ↑'} · R²=${fit.r2.toFixed(4)}</div>
+        </div>
+        <div class="metric row2" style="border-top:2px solid #e67e22">
+          <div class="big" style="color:#555">${fit.phiC.toFixed(4)}<span class="unit"> mol CO₂ mol⁻¹</span></div>
+          <div class="sub"><strong>φ<sub>canopy</sub></strong> — fitted initial slope</div>
+          <div class="sub2">per unit <em>incident</em> PAR · leaf φ = ${p.phi.toFixed(3)} per absorbed</div>
+        </div>
+        <div class="metric row2" style="border-top:2px solid #e67e22">
+          <div class="big" style="color:#555">${fit.PmaxC.toFixed(3)}<span class="unit"> μmol CO₂ m⁻²s⁻¹</span></div>
+          <div class="sub"><strong>P<sub>max,c</sub></strong> — fitted asymptote</div>
+          <div class="sub2">vs model φ·Q̄<sub>mean</sub> = ${pmaxModel.toFixed(3)} (${pmaxSign}${pmaxDiff.toFixed(3)})</div>
+        </div>`;
+    } else {
+      document.getElementById('metrics-row4').innerHTML = '';
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════════════════
+// CONTROLS & SLIDER HELPERS
+// ═══════════════════════════════════════════════════════════
+
+function getParams() {
+  return {
+    lat:   parseFloat(document.getElementById('s_lat').value),
+    doy:   parseFloat(document.getElementById('s_doy').value),
+    pres:  parseFloat(document.getElementById('s_pres').value),
+    alpha: parseFloat(document.getElementById('s_alpha').value),
+    xtop:  Math.pow(10, parseFloat(document.getElementById('s_xtop').value)),
+    xbot:  Math.pow(10, parseFloat(document.getElementById('s_xbot').value)),
+    kz:    parseFloat(document.getElementById('s_kz').value),
+    kdp:   parseFloat(document.getElementById('s_kdp').value),
+    pcd:   parseFloat(document.getElementById('s_pcd').value),
+    I0:    parseFloat(document.getElementById('s_I0').value),
+    fAPAR: parseFloat(document.getElementById('s_fapar').value),
+    fd:    parseFloat(document.getElementById('s_fd').value),
+    phi:   parseFloat(document.getElementById('s_phi').value),
+    theta: parseFloat(document.getElementById('s_theta').value),
+    N: 120
+  };
+}
+
+function syncLabels() {
+  const xtop  = Math.pow(10, parseFloat(document.getElementById('s_xtop').value));
+  const xbot  = Math.pow(10, parseFloat(document.getElementById('s_xbot').value));
+  const kz    = parseFloat(document.getElementById('s_kz').value);
+  const doy   = parseInt(document.getElementById('s_doy').value);
+  const fAPAR = parseFloat(document.getElementById('s_fapar').value);
+  const p_tmp = { xtop, xbot, kz };
+
+  const months  = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const cumDays = [0,31,59,90,120,151,181,212,243,273,304,334,365];
+  let mi = 0; while (cumDays[mi+1] < doy) mi++;
+
+  document.getElementById('v_lat').textContent   = document.getElementById('s_lat').value + '°';
+  document.getElementById('v_doy').textContent   = `${doy} (≈${months[mi]} ${doy - cumDays[mi]})`;
+  document.getElementById('v_pres').textContent  = document.getElementById('s_pres').value + ' mb';
+  document.getElementById('v_alpha').textContent = parseFloat(document.getElementById('s_alpha').value).toFixed(2);
+  document.getElementById('v_xtop').textContent  = xtop.toFixed(2);
+  document.getElementById('v_xbot').textContent  = xbot.toFixed(2);
+  document.getElementById('v_kz').textContent    = kz.toFixed(2);
+  document.getElementById('v_mla_top').textContent = meanLeafAngle(xtop).toFixed(1) + '°';
+  document.getElementById('v_mla_bot').textContent = meanLeafAngle(xbot).toFixed(1) + '°';
+  document.getElementById('v_kdp').textContent   = parseFloat(document.getElementById('s_kdp').value).toFixed(3);
+  document.getElementById('v_pcd').textContent   = parseFloat(document.getElementById('s_pcd').value).toFixed(3);
+  document.getElementById('v_I0').textContent    = document.getElementById('s_I0').value;
+  document.getElementById('v_fapar').textContent = fAPAR.toFixed(3);
+  document.getElementById('v_lai_derived').textContent = LAIfromFAPAR_v(fAPAR, p_tmp).toFixed(2);
+  document.getElementById('v_fd').textContent    = parseFloat(document.getElementById('s_fd').value).toFixed(3);
+  document.getElementById('v_phi').textContent   = parseFloat(document.getElementById('s_phi').value).toFixed(3);
+  document.getElementById('v_theta').textContent = parseFloat(document.getElementById('s_theta').value).toFixed(2);
+}
+
+/**
+ * Recompute clear-sky defaults for I₀ and f_d from current solar params
+ * and push the values into those sliders.
+ * Called whenever lat, doy, or pres changes.
+ */
+function updateSolarDefaults() {
+  const lat  = parseFloat(document.getElementById('s_lat').value);
+  const doy  = parseFloat(document.getElementById('s_doy').value);
+  const pres = parseFloat(document.getElementById('s_pres').value);
+  const cs   = computeClearSky(lat, doy, pres);
+  if (!cs) return;
+
+  // Clamp to slider bounds
+  const I0_clamped = Math.max(50, Math.min(2500, cs.total));
+  const fd_clamped = Math.max(0, Math.min(1, cs.fd));
+
+  document.getElementById('s_I0').value = I0_clamped;
+  document.getElementById('s_fd').value = fd_clamped;
+
+  document.getElementById('hint_I0').textContent =
+    `Clear-sky = ${cs.total} μmol m⁻²s⁻¹ (auto-set)`;
+  document.getElementById('hint_fd').textContent =
+    `Clear-sky f_d = ${cs.fd.toFixed(3)} from (1−a^m)/(1+(1/f_a−1)·a^m)`;
+}
+
+function onInput()      { syncLabels(); render(); }
+function onSolarInput() { updateSolarDefaults(); syncLabels(); render(); }
+
+/** Move a linear slider by sign × its step, then call onInput(). */
+function stepSlider(id, sign) {
+  const sl   = document.getElementById(id);
+  const step = parseFloat(sl.step) || 1;
+  const newV = Math.max(parseFloat(sl.min), Math.min(parseFloat(sl.max),
+                  parseFloat(sl.value) + sign * step));
+  sl.value = newV;
+  const isSolar = ['s_lat','s_doy','s_pres'].includes(id);
+  if (isSolar) updateSolarDefaults();
+  onInput();
+}
+
+// ── Set up arrow buttons ──────────────────────────────────
+
+// Generic buttons (data-for attribute targets a linear slider)
+document.querySelectorAll('.sbtn[data-for]').forEach(btn => {
+  const id   = btn.dataset.for;
+  const sign = parseInt(btn.dataset.sign);
+  let timer  = null;
+
+  function go() { stepSlider(id, sign); }
+
+  btn.addEventListener('mousedown', () => {
+    go();
+    timer = setTimeout(() => { timer = setInterval(go, 80); }, 400);
+  });
+  ['mouseup','mouseleave'].forEach(ev =>
+    btn.addEventListener(ev, () => { clearTimeout(timer); clearInterval(timer); timer = null; }));
+});
+
+// Drag-slider listeners
+['s_lat','s_doy','s_pres'].forEach(id =>
+  document.getElementById(id).addEventListener('input', onSolarInput));
+['s_alpha','s_xtop','s_xbot','s_kz','s_kdp','s_pcd','s_I0','s_fapar','s_fd','s_phi','s_theta'].forEach(id =>
+  document.getElementById(id).addEventListener('input', onInput));
+
+// ── Bootstrap ─────────────────────────────────────────────
+updateSolarDefaults();   // set I₀ and f_d from clear-sky formula
+syncLabels();
+render();
+</script>
+
+</body>
+</html>
